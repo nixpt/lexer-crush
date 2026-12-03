@@ -1,0 +1,43 @@
+import lexer { cursor_new, cursor_eof, cursor_peek, cursor_peek_at, cursor_advance, cursor_eat, cursor_skip_ws, cursor_take_while, cursor_loc, is_digit, is_hex, is_ident_start, is_ident_cont, interner_new, interner_intern, interner_items }
+import crush_test { suite_new, suite_test, suite_run, assert_eq, assert_true }
+
+fn main() {
+    let s = suite_new("lexer.crush", "tests/test_lexer.crush")
+
+    suite_test(s, "linear char-cursor tracks line/col and takes tokens", || {
+        let c = cursor_new("  let x = 42\n  y")
+        cursor_skip_ws(c)
+        assert_eq(cursor_loc(c).col, 3, "col after ws")
+        let kw = cursor_take_while(c, |ch| is_ident_cont(ch))
+        assert_eq(kw, "let", "kw")
+        cursor_skip_ws(c)
+        let name = cursor_take_while(c, |ch| is_ident_cont(ch))
+        assert_eq(name, "x", "ident")
+        cursor_skip_ws(c)
+        assert_true(cursor_eat(c, "="), "eat =")
+        cursor_skip_ws(c)
+        let num = cursor_take_while(c, |ch| is_digit(ch))
+        assert_eq(num, "42", "num")
+        cursor_skip_ws(c)
+        assert_eq(cursor_loc(c).line, 2, "line 2")
+        assert_eq(cursor_loc(c).col, 3, "line 2 col 3")
+        assert_eq(cursor_peek(c), "y", "peek y")
+        assert_eq(cursor_peek_at(c, 1), "", "peek past eof")
+        cursor_advance(c)
+        assert_true(cursor_eof(c), "eof")
+    })
+
+    suite_test(s, "classifiers and string interner", || {
+        assert_true(is_hex("f") && is_ident_start("_"), "classifiers")
+        let pool = interner_new()
+        let id0 = interner_intern(pool, "main")
+        let id1 = interner_intern(pool, "helper")
+        let id0_again = interner_intern(pool, "main")
+        assert_eq(id0, 0, "id0")
+        assert_eq(id1, 1, "id1")
+        assert_eq(id0_again, 0, "deduped id0")
+        assert_eq(interner_items(pool), ["main", "helper"], "pool items")
+    })
+
+    suite_run(s, "text", "")
+}

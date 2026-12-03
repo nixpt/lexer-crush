@@ -1,0 +1,152 @@
+// ============================================================================
+// lexer.crush — Pure-Crush Linear-Time Char-Cursor & Interner (Zero Caps)
+// ============================================================================
+// Uses a single linear `str.split(src, "")` pre-pass (avoiding quadratic
+// `str.char_at` walks) with (pos, line, col) tracking.
+//
+// API:
+//   - cursor_new(src), cursor_eof(c), cursor_peek(c), cursor_peek_at(c, off)
+//   - cursor_advance(c), cursor_eat(c, expected), cursor_skip_ws(c), cursor_skip_horiz_ws(c)
+//   - cursor_take_while(c, pred), cursor_loc(c)
+//   - is_digit(ch), is_hex(ch), is_alpha(ch), is_ident_start(ch), is_ident_cont(ch)
+//   - interner_new(), interner_intern(pool, text), interner_items(pool)
+// ============================================================================
+
+fn cursor_new(src) {
+    return {"chars": str.split(src, ""), "pos": 0, "line": 1, "col": 1}
+}
+
+fn cursor_eof(c) {
+    return c.pos >= len(c.chars)
+}
+
+fn cursor_peek(c) {
+    if c.pos >= len(c.chars) {
+        return ""
+    }
+    return c.chars[c.pos]
+}
+
+fn cursor_peek_at(c, offset) {
+    let idx = c.pos + offset
+    if idx < 0 || idx >= len(c.chars) {
+        return ""
+    }
+    return c.chars[idx]
+}
+
+fn cursor_advance(c) {
+    if c.pos >= len(c.chars) {
+        return ""
+    }
+    let ch = c.chars[c.pos]
+    c.pos = c.pos + 1
+    if ch == "\n" {
+        c.line = c.line + 1
+        c.col = 1
+    } else {
+        c.col = c.col + 1
+    }
+    return ch
+}
+
+fn cursor_eat(c, expected) {
+    if cursor_peek(c) == expected {
+        cursor_advance(c)
+        return true
+    }
+    return false
+}
+
+fn cursor_skip_horiz_ws(c) {
+    let ch = cursor_peek(c)
+    while ch == " " || ch == "\t" || ch == "\r" {
+        cursor_advance(c)
+        ch = cursor_peek(c)
+    }
+    return c
+}
+
+fn cursor_skip_ws(c) {
+    let ch = cursor_peek(c)
+    while ch == " " || ch == "\t" || ch == "\r" || ch == "\n" {
+        cursor_advance(c)
+        ch = cursor_peek(c)
+    }
+    return c
+}
+
+fn cursor_take_while(c, pred) {
+    let out = []
+    while not cursor_eof(c) {
+        let ch = cursor_peek(c)
+        if not pred(ch) {
+            break
+        }
+        out.push(cursor_advance(c))
+    }
+    return str.join(out, "")
+}
+
+fn cursor_loc(c) {
+    return {"pos": c.pos, "line": c.line, "col": c.col}
+}
+
+// --- ASCII Character Classifiers --------------------------------------------
+
+fn is_digit(ch) {
+    if ch == "" {
+        return false
+    }
+    let o = conv.ord(ch)
+    return o >= 48 && o <= 57
+}
+
+fn is_hex(ch) {
+    if ch == "" {
+        return false
+    }
+    let o = conv.ord(ch)
+    return (o >= 48 && o <= 57) || (o >= 65 && o <= 70) || (o >= 97 && o <= 102)
+}
+
+fn is_alpha(ch) {
+    if ch == "" {
+        return false
+    }
+    let o = conv.ord(ch)
+    return (o >= 65 && o <= 90) || (o >= 97 && o <= 122)
+}
+
+fn is_ident_start(ch) {
+    return is_alpha(ch) || ch == "_"
+}
+
+fn is_ident_cont(ch) {
+    return is_alpha(ch) || is_digit(ch) || ch == "_"
+}
+
+// --- String Interner (for constant pools / symbol tables) -------------------
+
+fn interner_new() {
+    return {"index": {}, "items": []}
+}
+
+fn interner_intern(pool, text) {
+    let idx_map = pool.index
+    let ks = collections.keys(idx_map)
+    for i in 0..len(ks) {
+        if ks[i] == text {
+            return idx_map[text]
+        }
+    }
+    let items = pool.items
+    let id = len(items)
+    items.push(text)
+    idx_map[text] = id
+    return id
+}
+
+fn interner_items(pool) {
+    return pool.items
+}
